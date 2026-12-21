@@ -1,0 +1,34 @@
+{
+  "rules": {
+    "trips": {
+      "$tripId": {
+        ".read": "auth != null && data.child('expiresAt').val() > now",
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || data.child('ownerUid').val() === auth.uid)",
+        "ownerUid": {
+          ".validate": "newData.isString() && newData.val() === auth.uid"
+        },
+        "driverName": {
+          ".validate": "newData.isString() && newData.val().length <= 24"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "expiresAt": {
+          ".validate": "newData.isNumber() && newData.val() > now"
+        },
+        "active": {
+          ".validate": "newData.isBoolean()"
+        },
+        "location": {
+          ".validate": "newData.hasChildren(['lat', 'lng', 'accuracy', 'speed', 'heading', 'timestamp'])",
+          "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+          "lng": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+          "accuracy": { ".validate": "newData.isNumber() && newData.val() >= -1" },
+          "speed": { ".validate": "newData.isNumber() && newData.val() >= -1" },
+          "heading": { ".validate": "newData.isNumber() && newData.val() >= -1" },
+          "timestamp": { ".validate": "newData.isNumber()" }
+        }
+      }
+    }
+  }
+}

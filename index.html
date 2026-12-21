@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10233f">
+  <meta name="description" content="MyPickup 家庭接送即時位置分享。">
+  <title>MyPickup｜家庭接送定位</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="preconnect" href="https://tile.openstreetmap.org">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div class="page-bg"></div>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="MyPickup 首頁">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" role="img"><path d="M6 18.5 8.2 11a3 3 0 0 1 2.9-2.1h9.8a3 3 0 0 1 2.9 2.1l2.2 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-1.2a1.5 1.5 0 0 1-1.5-1.5V24H10.2v1.5a1.5 1.5 0 0 1-1.5 1.5H7.5A1.5 1.5 0 0 1 6 25.5v-7Zm3.3-1.8h13.4l-1.3-4.3a.7.7 0 0 0-.7-.5h-9.4a.7.7 0 0 0-.7.5l-1.3 4.3ZM9.5 21a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4Zm13 0a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4Z"/></svg>
+      </span>
+      <span class="brand-name">MyPickup</span>
+      <span class="brand-version">BETA</span>
+    </a>
+    <div class="topbar-right">
+      <span class="connection-dot" id="connection-dot"></span>
+      <span class="connection-label" id="connection-label">正在初始化</span>
+    </div>
+  </header>
+
+  <main class="main-wrap">
+    <section id="driver-view" class="view">
+      <div class="intro-block">
+        <div class="eyebrow"><span class="eyebrow-line"></span> FAMILY LOCATION SHARING</div>
+        <h1>出發了，讓家人<br><span class="gradient-text">知道你到哪裡。</span></h1>
+        <p class="intro-copy">啟動接送分享，家人開啟連結就能在地圖上查看你的位置，不必反覆打電話確認。</p>
+      </div>
+
+      <section class="panel driver-panel" aria-labelledby="driver-heading">
+        <div class="panel-heading">
+          <div>
+            <div class="section-kicker">DRIVER MODE</div>
+            <h2 id="driver-heading">建立接送分享</h2>
+          </div>
+          <span class="mode-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M5 14.5 6.8 8.7A2.5 2.5 0 0 1 9.2 7h5.6a2.5 2.5 0 0 1 2.4 1.7l1.8 5.8V20h-2v-2H7v2H5v-5.5ZM7.2 13h9.6l-1.1-3.6a.8.8 0 0 0-.8-.6H9.1a.8.8 0 0 0-.8.6L7.2 13ZM8.5 16.5a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4Zm7 0a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4Z"/></svg>
+          </span>
+        </div>
+
+        <div id="driver-setup">
+          <div class="form-grid">
+            <label class="field">
+              <span>顯示名稱</span>
+              <input id="driver-name" type="text" maxlength="24" value="駕駛者" autocomplete="nickname" placeholder="例如：爸爸">
+            </label>
+            <label class="field">
+              <span>分享有效時間</span>
+              <select id="expiry-hours">
+                <option value="1">1 小時</option>
+                <option value="2" selected>2 小時</option>
+                <option value="4">4 小時</option>
+              </select>
+            </label>
+          </div>
+          <div class="permission-note">
+            <span class="note-icon">i</span>
+            <span>按下開始後，瀏覽器會詢問定位權限。請允許「精確位置」。切到背景或鎖屏時，瀏覽器可能降低或暫停定位更新。</span>
+          </div>
+          <label class="wake-option"><input id="keep-screen-awake" type="checkbox" checked><span><strong>盡量保持螢幕開啟</strong><small>僅支援 Wake Lock 的瀏覽器有效；可能增加耗電。</small></span></label>
+          <button id="start-button" class="primary-button" type="button">
+            <span class="button-icon" aria-hidden="true">➤</span>
+            <span>開始接送分享</span>
+          </button>
+          <p class="small-note">建議出發前先開啟此頁面。駕駛時請勿操作手機。</p>
+        </div>
+
+        <div id="driver-active" class="hidden">
+          <div class="active-state">
+            <span class="live-pill"><span class="pulse-dot"></span> 正在分享位置</span>
+            <p class="active-title">接送分享已啟動</p>
+            <p class="active-subtitle" id="driver-status-text">正在等待定位資料…</p>
+          </div>
+          <div class="share-box">
+            <label for="share-url">家人專用連結</label>
+            <div class="share-url-row">
+              <input id="share-url" type="text" readonly aria-label="家人專用連結">
+              <button id="copy-button" class="copy-button" type="button">複製</button>
+            </div>
+            <p id="copy-feedback" class="copy-feedback" aria-live="polite">請透過簡訊或其他方式傳送給家人。</p>
+          </div>
+          <div class="driver-stats">
+            <div class="stat-item"><span>定位精度</span><strong id="driver-accuracy">等待中</strong></div>
+            <div class="stat-item"><span>最後更新</span><strong id="driver-updated">—</strong></div>
+            <div class="stat-item"><span>分享期限</span><strong id="driver-expiry">—</strong></div>
+          </div>
+          <button id="stop-button" class="danger-button" type="button">結束接送分享</button>
+        </div>
+      </section>
+
+      <section class="feature-strip">
+        <div class="feature-item"><span class="feature-symbol">⌖</span><div><strong>即時位置</strong><small>依手機定位更新</small></div></div>
+        <div class="feature-item"><span class="feature-symbol">↗</span><div><strong>連結分享</strong><small>家人免註冊查看</small></div></div>
+        <div class="feature-item"><span class="feature-symbol">◷</span><div><strong>限時有效</strong><small>到期後停止讀取</small></div></div>
+      </section>
+    </section>
+
+    <section id="viewer-view" class="view hidden">
+      <div class="viewer-heading">
+        <div class="eyebrow"><span class="eyebrow-line"></span> LIVE TRIP</div>
+        <h1><span id="viewer-driver-name">駕駛者</span><br><span class="gradient-text">正在前往接你。</span></h1>
+        <p class="intro-copy">此頁面會自動接收駕駛端的位置更新。</p>
+      </div>
+      <section class="panel viewer-panel">
+        <div class="viewer-status-row">
+          <div class="viewer-state"><span id="viewer-pulse" class="pulse-dot"></span><span id="viewer-status">等待位置資料</span></div>
+          <span class="last-update-chip" id="viewer-age">尚未更新</span>
+        </div>
+        <div id="map" class="map-box" role="application" aria-label="駕駛者即時位置地圖"></div>
+        <div class="viewer-info-grid">
+          <div class="viewer-info"><span>定位精度</span><strong id="viewer-accuracy">—</strong></div>
+          <div class="viewer-info"><span>速度</span><strong id="viewer-speed">—</strong></div>
+          <div class="viewer-info"><span>最後更新時間</span><strong id="viewer-updated">—</strong></div>
+        </div>
+        <div class="eta-placeholder"><span class="eta-icon">◷</span><div><strong>預估抵達時間 ETA</strong><p>V1 尚未加入路線計算，後續版本再整合交通路徑服務。</p></div></div>
+        <p class="privacy-note">知道此連結的人都能查看這次分享的位置。請勿轉傳給無關人士。</p>
+      </section>
+    </section>
+
+    <section id="error-view" class="view hidden">
+      <div class="error-card panel">
+        <div class="error-icon">!</div>
+        <h2 id="error-title">無法載入</h2>
+        <p id="error-message">請檢查網路連線後重試。</p>
+        <a class="secondary-link" href="./">返回 MyPickup 首頁</a>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div class="footer-brand">MyPickup <span>家庭接送定位</span></div>
+      <p>位置更新取決於手機、瀏覽器、網路與定位權限。請勿在駕駛中操作手機。</p>
+      <p class="footer-links"><a href="https://github.com" target="_blank" rel="noopener">GitHub</a><span>·</span><a href="https://firebase.google.com" target="_blank" rel="noopener">Firebase</a><span>·</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></p>
+    </footer>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript>MyPickup 需要啟用 JavaScript 才能運作。</noscript>
+</body>
+</html>
