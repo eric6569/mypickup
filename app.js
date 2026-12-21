@@ -43,6 +43,7 @@ let latestPosition = null;
 let wakeLockSentinel = null;
 let viewerUnsubscribe = null;
 let freshnessTimer = null;
+let viewerExpiresAt = null;
 let viewerMap = null;
 let viewerMarker = null;
 let viewerAccuracyCircle = null;
@@ -54,6 +55,18 @@ function setConnection(state, label) {
   els.connectionLabel.textContent = label;
 }
 
+function stopViewerUpdates() {
+  if (viewerUnsubscribe) {
+    viewerUnsubscribe();
+    viewerUnsubscribe = null;
+  }
+  if (freshnessTimer) {
+    clearInterval(freshnessTimer);
+    freshnessTimer = null;
+  }
+  viewerExpiresAt = null;
+}
+
 function showToast(message) {
   els.toast.textContent = message;
   els.toast.classList.add("show");
@@ -62,6 +75,7 @@ function showToast(message) {
 }
 
 function showError(title, message) {
+  stopViewerUpdates();
   els.driverView.classList.add("hidden");
   els.viewerView.classList.add("hidden");
   els.errorView.classList.remove("hidden");
@@ -343,30 +357,34 @@ function initializeMap() {
 }
 
 function updateViewerLocation(location) {
-  if (!location || !Number.isFinite(location.lat) || !Number.isFinite(location.lng)) return;
+  if (!location || !Number.isFinite(location.lat) || location.lat < -90 || location.lat > 90 ||
+      !Number.isFinite(location.lng) || location.lng < -180 || location.lng > 180 ||
+      !Number.isFinite(location.timestamp)) return;
   const point = [location.lat, location.lng];
-  if (!viewerMarker) {
-    const carIcon = window.L.divIcon({
-      className: "mypickup-marker-wrap",
-      html: '<div style="width:34px;height:34px;border:3px solid #fff;border-radius:50%;background:#2868d8;box-shadow:0 3px 14px rgba(20,54,105,.35);display:grid;place-items:center;color:#fff;font-size:17px">➤</div>',
-      iconSize: [34, 34],
-      iconAnchor: [17, 17]
-    });
-    viewerMarker = window.L.marker(point, { icon: carIcon }).addTo(viewerMap);
-    viewerAccuracyCircle = window.L.circle(point, {
-      radius: Math.max(10, Number(location.accuracy) || 30),
-      color: "#3677e6", weight: 1, fillColor: "#6fa0ff", fillOpacity: 0.12
-    }).addTo(viewerMap);
-  } else {
-    viewerMarker.setLatLng(point);
-    viewerAccuracyCircle.setLatLng(point);
-    viewerAccuracyCircle.setRadius(Math.max(10, Number(location.accuracy) || 30));
-  }
-  if (!mapHasCentered) {
-    viewerMap.setView(point, 16);
-    mapHasCentered = true;
-  } else {
-    viewerMap.panTo(point, { animate: true, duration: 0.5 });
+  if (viewerMap && window.L) {
+    if (!viewerMarker) {
+      const carIcon = window.L.divIcon({
+        className: "mypickup-marker-wrap",
+        html: '<div style="width:34px;height:34px;border:3px solid #fff;border-radius:50%;background:#2868d8;box-shadow:0 3px 14px rgba(20,54,105,.35);display:grid;place-items:center;color:#fff;font-size:17px">➤</div>',
+        iconSize: [34, 34],
+        iconAnchor: [17, 17]
+      });
+      viewerMarker = window.L.marker(point, { icon: carIcon }).addTo(viewerMap);
+      viewerAccuracyCircle = window.L.circle(point, {
+        radius: Math.max(10, Number(location.accuracy) || 30),
+        color: "#3677e6", weight: 1, fillColor: "#6fa0ff", fillOpacity: 0.12
+      }).addTo(viewerMap);
+    } else {
+      viewerMarker.setLatLng(point);
+      viewerAccuracyCircle.setLatLng(point);
+      viewerAccuracyCircle.setRadius(Math.max(10, Number(location.accuracy) || 30));
+    }
+    if (!mapHasCentered) {
+      viewerMap.setView(point, 16);
+      mapHasCentered = true;
+    } else {
+      viewerMap.panTo(point, { animate: true, duration: 0.5 });
+    }
   }
   els.viewerAccuracy.textContent = displayAccuracy(location.accuracy);
   els.viewerSpeed.textContent = displaySpeed(location.speed);
@@ -459,14 +477,13 @@ function openViewer(tripId) {
       const trip = snapshot.val();
       if (!trip) {
         showError("分享已結束或連結失效", "駕駛者可能已結束分享，或這個連結已超過有效時間。請向駕駛者索取新的連結。");
-        if (viewerUnsubscribe) viewerUnsubscribe();
-        if (freshnessTimer) clearInterval(freshnessTimer);
         return;
       }
-      if (trip.expiresAt && trip.expiresAt <= Date.now()) {
+      if (!Number.isFinite(trip.expiresAt) || trip.expiresAt <= Date.now()) {
         showError("分享已逾期", "這次接送分享已超過有效時間。請向駕駛者索取新的連結。");
         return;
       }
+      viewerExpiresAt = trip.expiresAt;
       els.viewerDriverName.textContent = trip.driverName || "駕駛者";
       if (trip.location) updateViewerLocation(trip.location);
       else els.viewerStatus.textContent = "等待駕駛者位置…";
@@ -477,6 +494,10 @@ function openViewer(tripId) {
     }
   );
   freshnessTimer = setInterval(() => {
+    if (Number.isFinite(viewerExpiresAt) && Date.now() >= viewerExpiresAt) {
+      showError("分享已逾期", "這次接送分享已超過有效時間。請向駕駛者索取新的連結。");
+      return;
+    }
     if (viewerMarker) {
       const stamp = Number(els.viewerUpdated.dataset.timestamp);
       if (stamp) updateFreshness(stamp);
