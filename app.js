@@ -274,6 +274,7 @@ async function startTrip() {
 
 function startWatchingPosition(tripId) {
   if (!navigator.geolocation) return;
+  if (watchId !== null) return;
   watchId = navigator.geolocation.watchPosition(
     (position) => {
       if (currentTripId !== tripId) return;
@@ -543,12 +544,21 @@ document.addEventListener("visibilitychange", () => {
     els.driverStatusText.textContent = "頁面已進入背景；瀏覽器可能降低或暫停定位更新，請回到頁面確認。";
     return;
   }
+  startWatchingPosition(currentTripId);
   if ($("keep-screen-awake").checked && !wakeLockSentinel) requestScreenWakeLock();
 });
 window.addEventListener("pagehide", () => {
-  // Browser tracking is not guaranteed after the page is closed or suspended.
-  if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+  if (watchId !== null && navigator.geolocation) {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+  }
   releaseScreenWakeLock();
+});
+window.addEventListener("pageshow", () => {
+  if (currentTripId && document.visibilityState === "visible") {
+    startWatchingPosition(currentTripId);
+    if ($("keep-screen-awake").checked && !wakeLockSentinel) requestScreenWakeLock();
+  }
 });
 
 boot();

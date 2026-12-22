@@ -19,6 +19,7 @@ GitHub Pages 只負責提供靜態網頁；GPS 位置資料放在 Firebase，不
 - 使用 24-byte / 192-bit 密碼學安全亂數產生分享 token。
 - 乘車者開啟含 `?trip=<token>` 的網址即可進入唯讀地圖。
 - Geolocation `getCurrentPosition()` + `watchPosition()`。
+- 頁面回到前景時會恢復定位監聽；背景期間仍可能暫停更新。
 - 雲端寫入設有至少 5 秒間隔限制；不是保證 GPS 每 5 秒回報。
 - 顯示最後更新時間、定位精度及速度。
 - 1、2、4 小時分享期限；駕駛者可手動結束。
