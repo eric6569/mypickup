@@ -1,4 +1,9 @@
-# MyPickup 技術規格（V1 基線）
+# MyPickup 技術規格（V1.01）
+
+## 版本編號
+
+- UI 與文件使用 `V1.XX` 格式，小版號固定兩位數，例如 `V1.01`、`V1.02`。
+- 每次功能或行為變更遞增小版號；目前版號為 `V1.01`。
 
 ## 1. 網址路由
 
@@ -46,10 +51,13 @@
 ## 4. GPS 行為
 
 - 開始分享前先呼叫 `getCurrentPosition()` 取得初始位置。
-- 接著用 `watchPosition()` 監聽更新。
+- 接著用 `watchPosition()` 監聽位置更新；同一趟分享只保留一個監聽。
 - 選項：`enableHighAccuracy: true`、`maximumAge: 5000`、`timeout: 20000`。
 - 程式限制 Firebase 寫入最短間隔約 5 秒；Geolocation callback 的到達頻率由瀏覽器與 OS 決定。
+- 遇到暫時定位錯誤時清除監聽並於 3 秒後重試；定位權限拒絕時不自動連續重試，回到前景時會再嘗試建立監聽。
+- `visibilitychange` 或 `pageshow` 回到前景時會確認定位監聽；`pagehide` 只釋放 Screen Wake Lock，不主動清除 GPS 監聽。
 - 每筆位置資料帶 `timestamp`，乘車端依時間差顯示「剛剛更新／位置更新較慢／位置更新已中斷」。
+- Chrome 或手機 OS 仍可能在背景暫停網頁定位；PWA 安裝模式與上述恢復處理都不能保證背景期間持續取得或上傳位置。
 
 ## 5. 地圖
 

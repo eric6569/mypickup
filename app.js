@@ -38,6 +38,7 @@ let db = null;
 let currentUser = null;
 let currentTripId = null;
 let watchId = null;
+let watchRetryTimer = null;
 let lastWriteAt = 0;
 let latestPosition = null;
 let wakeLockSentinel = null;
@@ -275,9 +276,17 @@ async function startTrip() {
 function startWatchingPosition(tripId) {
   if (!navigator.geolocation) return;
   if (watchId !== null) return;
+  if (watchRetryTimer !== null) {
+    clearTimeout(watchRetryTimer);
+    watchRetryTimer = null;
+  }
   watchId = navigator.geolocation.watchPosition(
     (position) => {
       if (currentTripId !== tripId) return;
+      if (watchRetryTimer !== null) {
+        clearTimeout(watchRetryTimer);
+        watchRetryTimer = null;
+      }
       const now = Date.now();
       // Limit cloud writes to at most one update every five seconds.
       if (now - lastWriteAt < 5000) return;
@@ -288,7 +297,7 @@ function startWatchingPosition(tripId) {
         .then(() => {
           els.driverAccuracy.textContent = displayAccuracy(location.accuracy);
           els.driverUpdated.textContent = formatTime(location.timestamp);
-          els.driverStatusText.textContent = "定位資料已更新，家人可以查看你的最新位置。";
+          els.driverStatusText.textContent = "定位資料已更新。";
           setConnection("online", "正在分享位置");
         })
         .catch((error) => {
@@ -298,9 +307,18 @@ function startWatchingPosition(tripId) {
         });
     },
     (error) => {
+      if (currentTripId !== tripId) return;
       console.warn("Geolocation watch error:", error);
       const message = error.code === 1 ? "定位權限已關閉。請重新允許定位。" : "暫時無法更新定位，請確認 GPS 與網路。";
       els.driverStatusText.textContent = message;
+      if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+      if (error.code !== 1 && currentTripId === tripId) {
+        watchRetryTimer = window.setTimeout(() => {
+          watchRetryTimer = null;
+          if (currentTripId === tripId) startWatchingPosition(tripId);
+        }, 3000);
+      }
     },
     { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
   );
@@ -311,6 +329,10 @@ async function stopTrip() {
   const tripId = currentTripId;
   els.stopButton.disabled = true;
   try {
+    if (watchRetryTimer !== null) {
+      clearTimeout(watchRetryTimer);
+      watchRetryTimer = null;
+    }
     if (watchId !== null && navigator.geolocation) {
       navigator.geolocation.clearWatch(watchId);
       watchId = null;
@@ -541,17 +563,12 @@ window.addEventListener("offline", () => setConnection("offline", "網路中斷"
 document.addEventListener("visibilitychange", () => {
   if (!currentTripId) return;
   if (document.visibilityState === "hidden") {
-    els.driverStatusText.textContent = "頁面已進入背景；瀏覽器可能降低或暫停定位更新，請回到頁面確認。";
     return;
   }
   startWatchingPosition(currentTripId);
   if ($("keep-screen-awake").checked && !wakeLockSentinel) requestScreenWakeLock();
 });
 window.addEventListener("pagehide", () => {
-  if (watchId !== null && navigator.geolocation) {
-    navigator.geolocation.clearWatch(watchId);
-    watchId = null;
-  }
   releaseScreenWakeLock();
 });
 window.addEventListener("pageshow", () => {

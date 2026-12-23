@@ -1,4 +1,4 @@
-# MyPickup｜家庭接送定位 Web App（V1 開發基線）
+# MyPickup｜家庭接送定位 Web App（V1.01）
 
 MyPickup 是單一入口的家庭接送定位 Web App / PWA。駕駛者啟動限時分享後，乘車者使用分享連結查看最新位置。駕駛與乘車者共用同一網站及 `index.html`，由網址中的 `?trip=<token>` 切換介面。
 
@@ -26,6 +26,8 @@ GitHub Pages 只負責提供靜態網頁；GPS 位置資料放在 Firebase，不
 - 本機保存未結束分享的恢復資訊。
 - 支援時請求 Screen Wake Lock。
 - PWA manifest、Service Worker。
+
+版本號採 `V1.XX` 格式，小版號固定兩位數；目前版本為 `V1.01`。
 
 ## 尚未包含
 

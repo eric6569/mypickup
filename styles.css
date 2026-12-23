@@ -31,12 +31,8 @@ button { cursor: pointer; }
 .connection-dot.offline { background: #df5c68; box-shadow: 0 0 0 3px rgba(223,92,104,.12); }
 .main-wrap { width: min(100% - 36px, 1000px); margin: 0 auto; }
 .view { padding-top: 53px; }
-.intro-block, .viewer-heading { max-width: 680px; margin: 0 auto 28px; text-align: center; }
-.eyebrow { display: flex; align-items: center; justify-content: center; gap: 9px; color: #6480a7; font-size: 10px; font-weight: 800; letter-spacing: 2px; }
-.eyebrow-line { width: 19px; height: 2px; border-radius: 3px; background: var(--blue); }
+.viewer-heading { max-width: 680px; margin: 0 auto 28px; text-align: center; }
 h1 { margin: 15px 0 12px; color: var(--navy); font-size: clamp(35px, 6vw, 54px); line-height: 1.18; letter-spacing: -1.8px; font-weight: 850; }
-.gradient-text { color: var(--blue); background: linear-gradient(90deg, #2864d6 0%, #5b88f3 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
-.intro-copy { max-width: 540px; margin: 0 auto; color: #6f7f95; font-size: 14px; line-height: 1.8; }
 .panel { border: 1px solid rgba(225, 233, 244, .94); border-radius: 22px; background: rgba(255,255,255,.96); box-shadow: var(--shadow); }
 .driver-panel { max-width: 690px; margin: 0 auto; padding: 28px 32px 30px; }
 .panel-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
@@ -83,13 +79,6 @@ h2 { margin: 0; color: var(--navy); font-size: 22px; letter-spacing: -.5px; }
 .stat-item strong, .viewer-info strong { color: #32445e; font-size: 13px; font-weight: 800; }
 .danger-button { min-height: 45px; border: 1px solid #f0d5d7; color: #c34a54; background: #fff8f8; font-size: 13px; }
 .danger-button:hover { background: #fff0f1; }
-.feature-strip { max-width: 690px; display: grid; grid-template-columns: repeat(3,1fr); margin: 20px auto 0; padding: 17px 4px; border: 1px solid rgba(225,233,244,.8); border-radius: 16px; background: rgba(255,255,255,.55); }
-.feature-item { display: flex; justify-content: center; align-items: center; gap: 10px; border-right: 1px solid #e3eaf3; }
-.feature-item:last-child { border-right: 0; }
-.feature-symbol { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 9px; color: #4273c2; background: #eaf2ff; font-size: 18px; }
-.feature-item strong, .feature-item small { display: block; }
-.feature-item strong { color: #44556e; font-size: 11px; }
-.feature-item small { margin-top: 3px; color: #9aa5b4; font-size: 9px; }
 .viewer-heading { margin-bottom: 25px; }
 .viewer-heading h1 { font-size: clamp(32px, 5vw, 46px); }
 .viewer-panel { max-width: 850px; margin: 0 auto; padding: 17px; }
@@ -128,16 +117,9 @@ h2 { margin: 0; color: var(--navy); font-size: 22px; letter-spacing: -.5px; }
   .connection-label { font-size: 10px; }
   .main-wrap { width: min(100% - 24px, 1000px); }
   .view { padding-top: 35px; }
-  .intro-block { margin-bottom: 23px; }
   h1 { font-size: clamp(33px, 10vw, 43px); letter-spacing: -1.3px; }
-  .intro-copy { padding: 0 5px; font-size: 13px; }
   .driver-panel { padding: 23px 19px 22px; border-radius: 18px; }
   .form-grid { grid-template-columns: 1fr; gap: 12px; }
-  .feature-strip { padding: 13px 2px; }
-  .feature-item { gap: 6px; }
-  .feature-symbol { width: 25px; height: 25px; font-size: 15px; }
-  .feature-item strong { font-size: 10px; }
-  .feature-item small { font-size: 8px; }
   .viewer-panel { padding: 10px; border-radius: 17px; }
   .map-box { height: 48vh; min-height: 270px; }
   .viewer-info-grid { padding: 14px 1px; }
