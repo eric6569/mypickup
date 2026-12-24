@@ -1,4 +1,4 @@
-# MyPickup｜家庭接送定位 Web App（V1.01）
+# MyPickup｜家庭接送定位 Web App（V1.03）
 
 MyPickup 是單一入口的家庭接送定位 Web App / PWA。駕駛者啟動限時分享後，乘車者使用分享連結查看最新位置。駕駛與乘車者共用同一網站及 `index.html`，由網址中的 `?trip=<token>` 切換介面。
 
@@ -19,6 +19,7 @@ GitHub Pages 只負責提供靜態網頁；GPS 位置資料放在 Firebase，不
 - 使用 24-byte / 192-bit 密碼學安全亂數產生分享 token。
 - 乘車者開啟含 `?trip=<token>` 的網址即可進入唯讀地圖。
 - Geolocation `getCurrentPosition()` + `watchPosition()`。
+- 使用 `enableHighAccuracy: false` 提示裝置可採用較省電的定位方式；定位來源與精度由瀏覽器及裝置決定。
 - 頁面回到前景時會恢復定位監聽；背景期間仍可能暫停更新。
 - 雲端寫入設有至少 5 秒間隔限制；不是保證 GPS 每 5 秒回報。
 - 顯示最後更新時間、定位精度及速度。
@@ -27,7 +28,9 @@ GitHub Pages 只負責提供靜態網頁；GPS 位置資料放在 Firebase，不
 - 支援時請求 Screen Wake Lock。
 - PWA manifest、Service Worker。
 
-版本號採 `V1.XX` 格式，小版號固定兩位數；目前版本為 `V1.01`。
+版本號採 `V1.XX` 格式，小版號固定兩位數；目前版本為 `V1.03`。
+
+駕駛端接送分享期間會在本機保存測試紀錄：每約 10 秒記錄一次 GPS 座標與精度，並記錄網路、定位錯誤及頁面背景／前景事件。紀錄不會上傳 Firebase；結束分享時可下載 UTF-8 `.txt`，瀏覽器意外關閉後可重新開啟頁面下載暫存紀錄。測試紀錄含敏感位置資訊，請妥善保管及刪除下載檔。
 
 ## 尚未包含
 

@@ -18,6 +18,8 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const ACTIVE_TRIP_KEY = "mypickup.activeTrip.v1";
+const DEBUG_LOG_KEY = "mypickup.gpsDebugLog.v1";
+const DEBUG_SAMPLE_INTERVAL_MS = 10000;
 const els = {
   driverView: $("driver-view"), viewerView: $("viewer-view"), errorView: $("error-view"),
   connectionDot: $("connection-dot"), connectionLabel: $("connection-label"),
@@ -25,6 +27,8 @@ const els = {
   startButton: $("start-button"), stopButton: $("stop-button"), copyButton: $("copy-button"),
   driverName: $("driver-name"), expiryHours: $("expiry-hours"), shareUrl: $("share-url"),
   copyFeedback: $("copy-feedback"), driverStatusText: $("driver-status-text"),
+  debugLogStatus: $("debug-log-status"), debugLogEntries: $("debug-log-entries"),
+  debugRecoveryPanel: $("debug-recovery-panel"),
   driverAccuracy: $("driver-accuracy"), driverUpdated: $("driver-updated"), driverExpiry: $("driver-expiry"),
   viewerDriverName: $("viewer-driver-name"), viewerStatus: $("viewer-status"),
   viewerPulse: $("viewer-pulse"), viewerAge: $("viewer-age"), viewerAccuracy: $("viewer-accuracy"),
@@ -50,6 +54,9 @@ let viewerMarker = null;
 let viewerAccuracyCircle = null;
 let mapHasCentered = false;
 let toastTimer = null;
+let debugSessions = loadDebugSessions();
+let currentDebugSessionId = null;
+let debugLastSampleAt = 0;
 
 function setConnection(state, label) {
   els.connectionDot.className = `connection-dot ${state || ""}`.trim();
@@ -73,6 +80,154 @@ function showToast(message) {
   els.toast.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2800);
+}
+
+function loadDebugSessions() {
+  try {
+    const sessions = JSON.parse(localStorage.getItem(DEBUG_LOG_KEY) || "[]");
+    return Array.isArray(sessions) ? sessions.filter((session) => Array.isArray(session.entries)) : [];
+  } catch (error) {
+    console.warn("Unable to load local GPS debug log:", error);
+    return [];
+  }
+}
+
+function persistDebugSessions() {
+  try {
+    localStorage.setItem(DEBUG_LOG_KEY, JSON.stringify(debugSessions));
+    return true;
+  } catch (error) {
+    console.warn("Unable to save local GPS debug log:", error);
+    if (els.debugLogStatus) els.debugLogStatus.textContent = "本機儲存空間無法寫入，測試紀錄可能不完整。";
+    return false;
+  }
+}
+
+function activeDebugSession() {
+  return debugSessions.find((session) => session.id === currentDebugSessionId) || null;
+}
+
+function formatDebugTimestamp(timestamp) {
+  return new Intl.DateTimeFormat("zh-TW", {
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+  }).format(new Date(timestamp));
+}
+
+function renderDebugLog() {
+  if (!els.debugLogEntries) return;
+  const session = activeDebugSession() || debugSessions[debugSessions.length - 1] || null;
+  els.debugLogEntries.replaceChildren();
+  if (!session) {
+    els.debugLogStatus.textContent = "等待開始定位測試。";
+    return;
+  }
+  const visibleEntries = session.entries.slice(-24);
+  for (const entry of visibleEntries) {
+    const item = document.createElement("li");
+    const time = formatDebugTimestamp(entry.at);
+    if (entry.type === "gps") {
+      item.textContent = `${time}｜GPS ${entry.lat.toFixed(6)}, ${entry.lng.toFixed(6)}｜精度約 ${entry.accuracy} 公尺`;
+    } else {
+      item.textContent = `${time}｜${entry.label}`;
+    }
+    els.debugLogEntries.append(item);
+  }
+  els.debugLogStatus.textContent = `本次 ${session.entries.filter((entry) => entry.type === "gps").length} 筆定位；紀錄僅存本機。`;
+}
+
+function updateDebugRecoveryPanel() {
+  if (!els.debugRecoveryPanel) return;
+  els.debugRecoveryPanel.classList.toggle("hidden", Boolean(currentTripId) || debugSessions.length === 0);
+}
+
+function appendDebugEntry(type, details = {}) {
+  const session = activeDebugSession();
+  if (!session) return;
+  session.entries.push({ at: Date.now(), type, ...details });
+  const saved = persistDebugSessions();
+  renderDebugLog();
+  if (!saved && els.debugLogStatus) els.debugLogStatus.textContent = "本機儲存失敗，測試紀錄可能不完整。";
+}
+
+function beginDebugSession(position, label = "開始定位測試") {
+  let session = debugSessions.find((item) => !item.endedAt);
+  if (!session) {
+    session = { id: `${Date.now()}-${crypto.getRandomValues(new Uint32Array(1))[0]}`, startedAt: Date.now(), endedAt: null, entries: [] };
+    debugSessions.push(session);
+  }
+  currentDebugSessionId = session.id;
+  debugLastSampleAt = 0;
+  appendDebugEntry("event", { label });
+  if (position) recordDebugPosition(position, true);
+  else renderDebugLog();
+}
+
+function recordDebugPosition(position, force = false) {
+  const now = Date.now();
+  if (!force && now - debugLastSampleAt < DEBUG_SAMPLE_INTERVAL_MS) return;
+  const coords = position.coords;
+  const latitude = Number(coords.latitude ?? coords.lat);
+  const longitude = Number(coords.longitude ?? coords.lng);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return;
+  appendDebugEntry("gps", {
+    positionAt: Number.isFinite(position.timestamp) ? position.timestamp : now,
+    lat: latitude,
+    lng: longitude,
+    accuracy: Number.isFinite(coords.accuracy) ? Math.round(coords.accuracy) : -1
+  });
+  debugLastSampleAt = now;
+}
+
+function exportDebugLog() {
+  if (debugSessions.length === 0) {
+    showToast("目前沒有可下載的測試紀錄");
+    return;
+  }
+  const lines = [
+    "MyPickup GPS 測試紀錄",
+    "紀錄位置：本機瀏覽器；未上傳 Firebase",
+    "注意：GPS 座標屬敏感位置資料，分享檔案前請先確認內容。",
+    "每筆 GPS 約每 10 秒取樣；背景暫停期間不會有新位置回報。",
+    ""
+  ];
+  for (const session of debugSessions) {
+    lines.push(`=== 測試開始 ${formatDebugTimestamp(session.startedAt)} ===`);
+    for (const entry of session.entries) {
+      const time = formatDebugTimestamp(entry.at);
+      if (entry.type === "gps") {
+        lines.push(`${time}\tGPS\t${entry.lat.toFixed(6)}, ${entry.lng.toFixed(6)}\t精度約 ${entry.accuracy} 公尺\t定位時間 ${formatDebugTimestamp(entry.positionAt)}`);
+      } else {
+        lines.push(`${time}\t${entry.label}`);
+      }
+    }
+    if (session.endedAt) lines.push(`=== 測試結束 ${formatDebugTimestamp(session.endedAt)} ===`);
+    lines.push("");
+  }
+  const blob = new Blob(["\ufeff", lines.join("\r\n")], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `MyPickup-GPS-debug-${new Date().toISOString().replace(/[:.]/g, "-")}.txt`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function clearDebugLog() {
+  try { localStorage.removeItem(DEBUG_LOG_KEY); } catch (error) { console.warn("Unable to clear local GPS debug log:", error); }
+  debugSessions = [];
+  currentDebugSessionId = null;
+  debugLastSampleAt = 0;
+  renderDebugLog();
+  updateDebugRecoveryPanel();
+}
+
+function exportRecoveredDebugLog() {
+  exportDebugLog();
+  if (!currentTripId && debugSessions.length > 0) clearDebugLog();
 }
 
 function showError(title, message) {
@@ -189,7 +344,7 @@ function getPositionOnce() {
         };
         reject(new Error(messages[error.code] || "定位失敗，請稍後再試。"));
       },
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }
+      { enableHighAccuracy: false, timeout: 20000, maximumAge: 5000 }
     );
   });
 }
@@ -224,8 +379,10 @@ async function startTrip() {
   els.startButton.querySelector("span:last-child").textContent = "正在取得定位…";
 
   try {
+    beginDebugSession(null, "使用者按下開始接送分享");
     // Call geolocation directly from the user's click flow to trigger the permission prompt.
     const position = await getPositionOnce();
+    recordDebugPosition(position, true);
     const tripId = randomTripId();
     const now = Date.now();
     const hours = Math.max(1, Math.min(4, Number(els.expiryHours.value) || 2));
@@ -241,6 +398,7 @@ async function startTrip() {
       active: true,
       location
     });
+    appendDebugEntry("event", { label: "Firebase 建立分享成功" });
 
     currentTripId = tripId;
     latestPosition = location;
@@ -265,6 +423,8 @@ async function startTrip() {
     }
     showToast("接送分享已啟動");
   } catch (error) {
+    appendDebugEntry("event", { label: `開始失敗：${error.message || "未知錯誤"}` });
+    updateDebugRecoveryPanel();
     console.error("Unable to start trip:", error);
     showToast(error.message || "啟動失敗，請稍後再試。");
   } finally {
@@ -283,6 +443,7 @@ function startWatchingPosition(tripId) {
   watchId = navigator.geolocation.watchPosition(
     (position) => {
       if (currentTripId !== tripId) return;
+      recordDebugPosition(position);
       if (watchRetryTimer !== null) {
         clearTimeout(watchRetryTimer);
         watchRetryTimer = null;
@@ -295,12 +456,14 @@ function startWatchingPosition(tripId) {
       latestPosition = location;
       set(ref(db, `trips/${tripId}/location`), location)
         .then(() => {
+          appendDebugEntry("event", { label: "Firebase 位置寫入成功" });
           els.driverAccuracy.textContent = displayAccuracy(location.accuracy);
           els.driverUpdated.textContent = formatTime(location.timestamp);
           els.driverStatusText.textContent = "定位資料已更新。";
           setConnection("online", "正在分享位置");
         })
         .catch((error) => {
+          appendDebugEntry("event", { label: `Firebase 位置寫入失敗：${error.code || "未知錯誤"}` });
           console.error("Location update failed:", error);
           els.driverStatusText.textContent = "位置同步中斷，請確認網路連線。";
           setConnection("offline", "同步中斷");
@@ -308,6 +471,7 @@ function startWatchingPosition(tripId) {
     },
     (error) => {
       if (currentTripId !== tripId) return;
+      appendDebugEntry("event", { label: `定位錯誤（代碼 ${error.code}）` });
       console.warn("Geolocation watch error:", error);
       const message = error.code === 1 ? "定位權限已關閉。請重新允許定位。" : "暫時無法更新定位，請確認 GPS 與網路。";
       els.driverStatusText.textContent = message;
@@ -320,7 +484,7 @@ function startWatchingPosition(tripId) {
         }, 3000);
       }
     },
-    { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
+    { enableHighAccuracy: false, maximumAge: 5000, timeout: 20000 }
   );
 }
 
@@ -328,6 +492,9 @@ async function stopTrip() {
   if (!currentTripId || !db) return;
   const tripId = currentTripId;
   els.stopButton.disabled = true;
+  appendDebugEntry("event", { label: "使用者按下結束接送分享" });
+  const debugSession = activeDebugSession();
+  exportDebugLog();
   try {
     if (watchRetryTimer !== null) {
       clearTimeout(watchRetryTimer);
@@ -342,12 +509,14 @@ async function stopTrip() {
     try { localStorage.removeItem(ACTIVE_TRIP_KEY); } catch (storageError) { console.warn(storageError); }
     currentTripId = null;
     latestPosition = null;
+    clearDebugLog();
     els.driverActive.classList.add("hidden");
     els.driverSetup.classList.remove("hidden");
     els.copyFeedback.textContent = "分享已結束，舊連結無法再查看。";
     setConnection("online", "雲端已連線");
     showToast("已結束接送分享");
   } catch (error) {
+    if (debugSession) appendDebugEntry("event", { label: `結束分享失敗：${error.code || "請檢查網路"}` });
     console.error("Unable to stop trip:", error);
     showToast("結束失敗，請確認網路後再試。");
     els.stopButton.disabled = false;
@@ -458,6 +627,10 @@ async function restoreActiveTrip() {
 
     currentTripId = saved.tripId;
     latestPosition = trip.location || null;
+    beginDebugSession(null, "重新開啟頁面，恢復接送分享");
+    if (latestPosition) {
+      recordDebugPosition({ timestamp: latestPosition.timestamp, coords: latestPosition }, true);
+    }
     lastWriteAt = latestPosition?.timestamp || 0;
     els.driverName.value = trip.driverName || saved.driverName || "駕駛者";
     els.shareUrl.value = makeShareUrl(saved.tripId);
@@ -473,6 +646,7 @@ async function restoreActiveTrip() {
     // Keep the local token when the device is offline so the owner can retry or stop later.
     console.warn("Unable to restore active trip:", error);
     currentTripId = saved.tripId;
+    beginDebugSession(null, "重新開啟頁面，但 Firebase 暫時離線");
     els.shareUrl.value = makeShareUrl(saved.tripId);
     els.driverSetup.classList.add("hidden");
     els.driverActive.classList.remove("hidden");
@@ -550,6 +724,9 @@ async function boot() {
     els.driverStatusText.textContent = "請先設定 Firebase，才能啟用跨手機即時分享。";
   }
 
+  renderDebugLog();
+  updateDebugRecoveryPanel();
+
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("./sw.js").catch((error) => console.warn("Service worker registration failed:", error));
   }
@@ -558,6 +735,22 @@ async function boot() {
 els.startButton.addEventListener("click", startTrip);
 els.stopButton.addEventListener("click", stopTrip);
 els.copyButton.addEventListener("click", copyShareLink);
+$("download-debug-log").addEventListener("click", exportDebugLog);
+$("download-recovery-debug-log").addEventListener("click", exportRecoveredDebugLog);
+window.addEventListener("online", () => appendDebugEntry("event", { label: "網路恢復" }));
+window.addEventListener("offline", () => appendDebugEntry("event", { label: "網路中斷" }));
+document.addEventListener("visibilitychange", () => {
+  if (!currentTripId) return;
+  appendDebugEntry("event", {
+    label: document.visibilityState === "hidden" ? "頁面進入背景或螢幕關閉" : "頁面回到前景"
+  });
+});
+window.addEventListener("pagehide", () => appendDebugEntry("event", { label: "pagehide：頁面即將暫停或離開" }));
+window.addEventListener("pageshow", () => {
+  if (currentTripId && document.visibilityState === "visible") {
+    appendDebugEntry("event", { label: "pageshow：頁面顯示" });
+  }
+});
 window.addEventListener("online", () => setConnection("online", currentTripId ? "正在分享位置" : "網路已連線"));
 window.addEventListener("offline", () => setConnection("offline", "網路中斷"));
 document.addEventListener("visibilitychange", () => {
